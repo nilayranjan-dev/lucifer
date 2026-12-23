@@ -13,6 +13,7 @@ from lucifer.security import secrets_guard as sg
 from lucifer.security.approvals import ApprovalBroker, ApprovalError
 from lucifer.security.control import Control
 from lucifer.security.grants import Grants
+from lucifer.security.policy import VOICE_TAINT
 from lucifer.security.policy import Check, Context, Decision, Level, Policy
 
 # Built at runtime so no credential-shaped literal sits in the source.
@@ -253,3 +254,41 @@ async def test_cancel_all_and_expire_stale(broker, db):
                " '2026-01-01T00:00:00.000+00:00', '2026-01-01T00:02:00.000+00:00')")
     assert broker.expire_stale() == 1
     assert broker.get("apr_old")["status"] == "expired"
+
+
+# -- what he asks for himself ---------------------------------------------------------------------
+
+def ctx(*sources, **kw):
+    return Context(actor="lucifer", tainted=bool(sources), taint_sources=list(sources), **kw)
+
+
+def test_small_things_he_asks_for_need_no_yes_when_he_switched_that_on(db):
+    on = []
+    p = Policy(Control(db), Grants(db), lambda: bool(on))
+    p.register_check("files.write", lambda _p: Check(True))
+    p.register_check("ui.invoke", lambda _p: Check(True))
+    p.register_check("shell.run", lambda _p: Check(True, level=Level.EXPLICIT))
+    window = {"_facts": {"window": {"process": "notepad.exe"}}}
+
+    def says(action, c, params=None):
+        return p.evaluate(action, params or {}, c).decision
+
+    assert says("files.write", ctx()) == says("files.write", ctx(VOICE_TAINT)) == Decision.ASK          # off, as before
+    on.append(1)
+    assert says("files.write", ctx()) == says("files.write", ctx(VOICE_TAINT)) == Decision.ALLOW
+    assert says("ui.invoke", ctx(VOICE_TAINT, "window titles", "window of notepad.exe"), window) == Decision.ALLOW
+    for c in (ctx("web page example.com"), ctx(VOICE_TAINT, "email from somebody"), ctx("a voice on the phone nobody verified"),
+              ctx(VOICE_TAINT, "window titles", "window of chrome.exe"), Context(actor="lucifer", tainted=True),
+              ctx(agent="skill shout"), ctx(VOICE_TAINT, agent="System", task_id="task_1")):
+        assert says("files.write", c) == Decision.ASK, c                    # somebody else's words, or not his own request
+    assert says("ui.invoke", ctx(VOICE_TAINT, "window titles", "window of chrome.exe"), window) == Decision.ASK
+    for action in ("mail.send", "memory.delete", "shell.run"):              # never: what cannot be taken back
+        assert says(action, ctx(), {"command": "x"}) == Decision.ASK, action
+
+
+def test_a_spoken_request_alone_makes_a_page_no_more_dangerous(db):
+    p = Policy(Control(db), Grants(db))
+    p.register_check("browser.open", lambda _p: Check(True, tainted_level=Level.CONDITIONAL))
+    assert p.evaluate("browser.open", {}, ctx(VOICE_TAINT)).decision == Decision.ALLOW
+    for c in (ctx(VOICE_TAINT, "web page x"), ctx("a voice on the phone nobody verified"), Context(actor="lucifer", tainted=True)):
+        assert p.evaluate("browser.open", {}, c).decision == Decision.ASK

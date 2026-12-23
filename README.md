@@ -3,16 +3,17 @@
 **A personal AI assistant for Windows that has to ask before it acts.**
 Designed and built by [Nilay Ranjan](https://github.com/nilayranjan-dev).
 
-![LUCIFER asking for approval before it opens an app](docs/images/approval.png)
+![LUCIFER asking for approval before it deletes a folder](docs/images/approval.png)
 
-LUCIFER is a desktop assistant that can open apps, work with files, use a
-browser and listen for "Hey Lucifer". An assistant with that much reach is only
-useful if you can trust it, so I built the safety layer first. That layer is
-what this repository contains.
+LUCIFER lives on my PC. It listens for its name, answers in its own voice,
+opens apps, works with files, browses, reads email, runs tasks with a small
+team of agents and can be reached from my phone. An assistant with that much
+reach is only useful if you can trust it, so I built the safety layer first.
+That layer is what this repository contains.
 
-> **Status:** in progress, phase 2 of 8. The screenshots show the real
-> interface running on demo data with a scripted model. The full app is private
-> for now.
+> **Status:** version 1.0. All eight phases are built and it runs on my PC.
+> The full app is private. The screenshots show the real interface with
+> demo data.
 
 ## The idea
 
@@ -51,7 +52,8 @@ flowchart LR
 
 **Prompt injection.** Once LUCIFER has read a web page, a file or another
 window, that turn is marked *tainted*. Standing approvals stop working for it,
-and it has to ask again.
+and it has to ask again. A spoken request is treated with the same care, because
+nobody checks whose voice it was.
 
 The full design, including what it does **not** protect against, is in
 [docs/security-model.md](docs/security-model.md).
@@ -74,16 +76,20 @@ python -m pytest
 
 ## The full app
 
-Python and FastAPI core, a Tauri + React + TypeScript desktop, SQLite for
-memory and the audit log, Windows speech for voice, and Claude models for the
-language part.
+Python and FastAPI core, a Tauri + React + TypeScript desktop app, SQLite for
+memory and the audit log, a local voice and local speech recognition on the
+graphics card, and Claude models for the language part.
 
-| Phase | |
+| Phase | What it added |
 |---|---|
-| 1. Foundation: chat, gate, audit log, memory | built |
-| 2. Computer control: files, apps, browser, voice | built |
-| 3. Autonomy: task queue, agents, vector memory | next |
-| 4 to 8. Projects, phone, mobile, skills, hardening | planned |
+| 1. Foundation | chat, the security gate, the audit log, memory |
+| 2. Computer control | files, apps, a sandboxed PowerShell, its own browser |
+| 3. Autonomy | a task queue that survives crashes, agents, search by meaning |
+| 4. Projects | git, sites, email, media, schedules and a daily briefing |
+| 5. Phone | approvals and calls through a relay that cannot read them |
+| 6. Phone app | the same assistant on Android |
+| 7. Skills | small plug-ins that run in a sandbox and ask the same gate |
+| 8. Hardening | signed releases, backups, health checks, fuzz tests |
 
 ## License
 

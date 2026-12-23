@@ -12,7 +12,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from .db import Database, now_iso
+from .db import Database, clean, now_iso
 from .security.secrets_guard import redact_obj
 
 GENESIS = "0" * 64
@@ -32,7 +32,7 @@ def _hash(prev: str, row: dict[str, Any]) -> str:
 def _dump(obj: Any) -> str | None:
     if obj is None:
         return None
-    return json.dumps(redact_obj(obj), sort_keys=True, ensure_ascii=False, default=str)
+    return json.dumps(redact_obj(clean(obj)), sort_keys=True, ensure_ascii=False, default=str)
 
 
 @dataclass
@@ -100,6 +100,16 @@ class AuditLog:
             d["result"] = json.loads(d.pop("result_json")) if d.get("result_json") else None
             out.append(d)
         return out
+
+    def head(self) -> tuple[int, str | None]:
+        """How many entries there are, and the hash of the last one."""
+        r = self.db.one("SELECT (SELECT COUNT(*) FROM audit_log) AS n, (SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1) AS hash")
+        return r["n"], r["hash"]
+
+    def holds(self, n: int, hash_: str) -> bool:
+        """Whether entry n is still the one that was written down somewhere else."""
+        r = self.db.one("SELECT hash FROM audit_log ORDER BY id LIMIT 1 OFFSET ?", (n - 1,))
+        return r is not None and r["hash"] == hash_
 
     def verify(self) -> VerifyResult:
         prev = GENESIS

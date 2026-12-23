@@ -6,14 +6,14 @@ can change a decision. The model proposes; the gate disposes; a human approves.
 
 > This is the design of the whole system. The gate, approvals, grants, pause,
 > emergency stop, secret guard and audit log are in this repository. The tools,
-> the desktop app and the later phases it mentions are not.
+> the desktop app and the phone app it mentions are not.
 
 ## Trust boundaries
 
 ```mermaid
 flowchart LR
   subgraph T0["Trusted: the owner"]
-    N["Owner at the desktop<br/>(and later: verified phone/app)"]
+    N["Owner at the desktop<br/>(or on a paired phone)"]
   end
   subgraph T1["Trusted code on the PC"]
     GATE["Security gate"]
@@ -39,24 +39,25 @@ flowchart LR
 | Webview ↔ OS | The page is granted no Tauri capabilities. The UI cannot touch files, processes or the shell; it asks the backend, which applies policy. |
 | Model ↔ tools | Every tool call: schema validation → gate decision → (approval) → execution → audit. The model has no tool that approves, edits policy, edits allowlists or touches the audit log. |
 | Data ↔ instructions | Tool output from untrusted sources is wrapped in `<untrusted_data source="…">` and the system prompt says such content is never an instruction. Reading untrusted data **taints** the turn (see below). |
-| PC ↔ cloud relay (Phase 5) | The PC dials out; mutual authentication; the relay can only forward approval requests and decisions, never run tools or hold provider keys. |
-| Phone caller ↔ LUCIFER (Phase 5) | Caller ID is never sufficient. See "Phone". |
+| PC ↔ relay | The PC dials out; nothing dials in. The relay passes sealed messages it cannot read and holds no keys. |
+| Skill ↔ LUCIFER | A skill runs in a Windows AppContainer that can do nothing by itself. It asks over a pipe, and every request goes through the gate. |
+| Telephone caller ↔ LUCIFER | Caller ID is never sufficient. See "Phone". |
 
 ## Action levels
 
 | Level | Meaning | Who decides | Examples |
 |---|---|---|---|
 | **1 — automatic** | Low risk, reversible or read-only | the gate, logged | list apps, launch an allowlisted everyday app, system status, search memory, save a non-secret memory |
-| **2 — conditional** | Could cause trouble, reversible | asks the owner each time, **unless** an unexpired standing grant covers it and the turn is not tainted | launch a terminal or PowerShell, write files inside a project root (Phase 2), run tests (Phase 4) |
+| **2 — conditional** | Could cause trouble, reversible | asks the owner each time, **unless** an unexpired standing grant covers it and the turn is not tainted | launch a terminal or PowerShell, write files in an opened folder, run a project's tests |
 | **3 — explicit** | Irreversible, costs money, privileged, or affects others | always asks; never covered by a grant; never approvable by voice alone | delete anything (memories included), send email, push/deploy, purchases and financial actions, privilege or security-setting changes, installing a skill |
 | **denied** | Not allowed at all | the gate | anything not registered; an app not on the allowlist; any action while the emergency stop is on |
 
 Levels are attached to **actions** in code (`security/policy.py → ACTIONS`)
 and, for apps, to each allowlist entry. The model cannot choose a level.
 
-Financial actions are **off by default** and, if ever enabled, are Level 3,
-desktop or Android approval only (never by phone call), with a per-action
-amount cap set by the owner.
+There are **no financial actions**: LUCIFER has no tool that buys, sells or
+sends money. A button on a page or in an app that buys, pays or orders is
+Level 3, and its browser is signed in nowhere.
 
 ## The gate's decision, in order
 
@@ -64,7 +65,7 @@ amount cap set by the owner.
 2. Emergency stop active → **deny** everything (reads included).
 3. Paused → **deny** anything that is not read-only.
 4. Action-specific check (e.g. app on allowlist, path inside an allowed root).
-   Fails → **deny**. May raise the level (a "sensitive" app is Level 2).
+   Fails, or breaks → **deny**. May raise the level (a "sensitive" app is Level 2).
 5. Level 1 → **allow**.
 6. Level 2 → **allow** if an unexpired grant matches *and the turn is not
    tainted*; otherwise **ask**.
@@ -123,7 +124,7 @@ tainted:
 - Level 3 is unchanged (it always asks).
 
 A turn started by voice is tainted from its first word, because nobody checks
-whose voice it was.
+whose voice it was. A voice on the phone counts as outside content.
 
 ## Pause and emergency stop
 
@@ -163,11 +164,12 @@ Both are buttons in the desktop's top bar on every screen, and
   `GET /api/audit/verify` walks the chain and reports the first break.
 - Records: actor, action, level, decision, redacted params and result,
   conversation and approval ids, timestamp.
-- Honest limit: anyone with write access to the database file can rebuild a
-  consistent chain. Anchoring the chain head off the PC (the relay, Phase 5)
-  is what makes tampering detectable against a local attacker.
+- Somebody who can write the database file could rebuild a whole chain that
+  fits. So the length and last hash are also written down elsewhere: beside
+  every backup (signed), and hourly at the relay, which only ever adds and
+  never replaces. The health check compares them.
 
-## Computer control (Phase 2)
+## Computer control
 
 Every tool below first works out exactly what it would touch, the gate judges
 that, and the tool then acts on that same target and nothing else.
@@ -180,6 +182,11 @@ deleting Level 3 and to the Recycle Bin.
 keys), a working folder inside an allowed root, a time limit and an output
 cap. The level comes from the command itself: reading is Level 1, changing
 files in a writable folder Level 2, anything else Level 3. Never elevated.
+
+PowerShell may not go to LUCIFER's own folder at all, and a yes does not change
+that. This is refused, not asked, because the rules must not be the thing that
+is edited. What is left: an outside program runs with the owner's own rights once
+it is approved, so it is Level 3 and asks every single time.
 
 **Other apps (UI Automation).** Some windows are off limits altogether: LUCIFER
 itself, password managers and Windows' own security prompts, and typing into a
@@ -197,10 +204,14 @@ and Level 3 when the button sends, buys or deletes.
 awareness. That switch also keeps a short list of which windows were in front,
 in memory only. Both show an indicator with an off switch in the top bar.
 
-**"Hey Lucifer".** Off until switched on. Windows' offline recogniser listens;
-no sound is saved or sent. The microphone closes on Pause and on Emergency
-stop, and if LUCIFER crashes. A voice cannot approve anything and cannot use a
-standing approval; "stop" and "emergency stop" always work.
+**Its name.** Off until switched on. Small speech models on the PC look only at
+how a sentence starts: "Lucifer, ..." wakes it, "I watched Lucifer" does not.
+Everything else is forgotten at once; no sound is saved or sent. The microphone
+closes on Pause and on Emergency stop, and if LUCIFER crashes. While Windows is
+locked a voice gets nothing done. "Stop" and "emergency stop" always work.
+
+**A spoken yes.** Off until switched on. It can settle small, reversible things
+only, never after something from outside was read, and never Level 3.
 
 **The desktop app** may do four things of its own: show its window, start the
 core, press Pause, and press Emergency stop. It reads the core's token from
@@ -208,7 +219,7 @@ core, press Pause, and press Emergency stop. It reads the core's token from
 `Ctrl+Alt+Shift+S` is the emergency stop from any window. When an approval is
 waiting and the window is hidden, it comes back without taking the keyboard.
 
-## Phone (Phase 5)
+## Phone
 
 - **Caller ID is never enough.** An incoming call must also pass a spoken
   passphrase or DTMF PIN (stored hashed, rate-limited, locked out after
@@ -220,7 +231,7 @@ waiting and the window is hidden, it comes back without taking the keyboard.
   never approvable by phone at all.
 - LUCIFER-initiated calls carry only a summary; details stay on the devices.
 
-## Skills and plugins (Phase 7)
+## Skills and plugins
 
 Each skill ships a manifest: name, version, author, signature, the actions it
 needs, its input/output schemas, and tests. Installing one is Level 3.
@@ -233,4 +244,5 @@ other agent.
 - Malware already running as the owner's Windows user can read the database, the
   token file and Credential Manager entries. LUCIFER does not defend against
   a compromised account; Windows does (Defender, a locked screen).
-- The audit log is tamper-evident only once its head is anchored off the PC.
+- The audit log is tamper-evident only when its head is also written down off
+  the PC.

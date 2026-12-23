@@ -90,18 +90,21 @@ class ApprovalBroker:
         conversation_id: str | None,
         tainted: bool,
         taint_sources: list[str] | None = None,
+        task_id: str | None = None,
+        timeout_s: float | None = None,
     ) -> Outcome:
+        timeout_s = timeout_s or self.timeout_s
         approval_id = "apr_" + uuid.uuid4().hex[:16]
         created = datetime.now(timezone.utc)
-        expires = created + timedelta(seconds=self.timeout_s)
+        expires = created + timedelta(seconds=timeout_s)
         safe_params = redact_obj(params)
         self.db.execute(
             "INSERT INTO approvals (id, action, level, summary, params_json, scope, requested_by, conversation_id,"
-            " tainted, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+            " tainted, status, created_at, expires_at, task_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
             (
                 approval_id, action, int(level), summary, json.dumps(safe_params), scope, requested_by,
                 conversation_id, int(tainted), created.isoformat(timespec="milliseconds"),
-                expires.isoformat(timespec="milliseconds"),
+                expires.isoformat(timespec="milliseconds"), task_id,
             ),
         )
         self.audit.record(
@@ -116,7 +119,7 @@ class ApprovalBroker:
         await self._emit(event)
 
         try:
-            status, grant_id = await asyncio.wait_for(asyncio.shield(fut), timeout=self.timeout_s)
+            status, grant_id = await asyncio.wait_for(asyncio.shield(fut), timeout=timeout_s)
         except asyncio.TimeoutError:
             status, grant_id = self._close(approval_id, "expired", via="timeout"), None
             await self._emit({"type": "approval.resolved", "approval_id": approval_id, "status": status})

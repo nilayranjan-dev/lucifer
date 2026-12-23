@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS approvals (
   created_at       TEXT NOT NULL,
   expires_at       TEXT NOT NULL,
   decided_at       TEXT,
-  decided_via      TEXT
+  decided_via      TEXT,
+  task_id          TEXT
 );
 
 -- Standing approvals for Level 2 actions ("remember for N hours").

@@ -1,7 +1,7 @@
 """SQLite access. One connection, serialised by a lock.
 
 Every operation is sub-millisecond on a local file, so a single guarded
-connection is simpler and safer than a pool for Phase 1.
+connection is simpler and safer than a pool.
 """
 
 from __future__ import annotations
@@ -19,6 +19,15 @@ SCHEMA_VERSION = "1"
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def clean(x: Any) -> Any:
+    """Half of a surrogate pair cannot be stored, hashed or sent. It becomes a question mark."""
+    if isinstance(x, str):
+        return x if x.isascii() else x.encode("utf-8", "replace").decode("utf-8")
+    if isinstance(x, dict):
+        return {clean(k): clean(v) for k, v in x.items()}
+    return [clean(v) for v in x] if isinstance(x, (list, tuple)) else x
 
 
 class Database:
@@ -57,6 +66,7 @@ class Database:
             return self._conn.execute(sql, params).fetchone()
 
     def execute(self, sql: str, params: tuple | dict = ()) -> sqlite3.Cursor:
+        params = clean(params)
         with self._lock:
             return self._conn.execute(sql, params)
 

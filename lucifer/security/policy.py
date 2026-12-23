@@ -8,10 +8,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Iterable, Literal
 
 from .control import Control
 from .grants import Grants
+
+
+# Where the words of a turn came from, besides his keyboard. These two are his side of it; every other source is outside.
+VOICE_TAINT = "a voice nobody verified"         # at the PC; a voice on the phone has a name of its own and counts as outside
+OWN_CHANGE = "the result of a file change"      # what New-Item and the like answer: no words from elsewhere in it
+
+
+def from_outside(action: str, params: dict[str, Any], sources: Iterable[str]) -> bool:
+    """Has anything been read that somebody else may have written? Unknown sources count as such."""
+    fine = {VOICE_TAINT, OWN_CHANGE}
+    if action.startswith("ui."):                # pressing a button takes finding its window and reading what is in it
+        w = ((params.get("_facts") or {}).get("window") or {}).get("process")
+        fine |= {"window titles", f"window of {w}"}
+    return any(s not in fine for s in sources)
 
 
 class Level(IntEnum):
@@ -70,11 +84,59 @@ ACTIONS: dict[str, ActionSpec] = {
         ActionSpec("browser.click", Level.CONDITIONAL, "Click something on a web page", needs_check=True),
         ActionSpec("browser.type", Level.CONDITIONAL, "Type into a field on a web page (never a password field)", needs_check=True),
         ActionSpec("browser.close", Level.AUTO, "Close LUCIFER's browser"),
+        # Phase 3: tasks, agents and LUCIFER looking after itself
+        ActionSpec("tasks.start", Level.AUTO, "Start a task that runs by itself (each thing it does is still gated)",
+                   needs_check=True),
+        ActionSpec("tasks.delegate", Level.AUTO, "An agent hands part of its task to another agent"),
+        ActionSpec("tasks.read", Level.AUTO, "Read the tasks and their reports", read_only=True),
+        ActionSpec("tasks.cancel", Level.AUTO, "Stop a task"),
+        ActionSpec("audit.read", Level.AUTO, "Read the audit log (untrusted: it quotes titles and pages)",
+                   read_only=True),
+        ActionSpec("policy.read", Level.AUTO, "Read the rules: levels, allowed apps and folders, standing approvals",
+                   read_only=True),
+        ActionSpec("security.check", Level.AUTO, "Look for unusual activity in the audit log", read_only=True),
+        ActionSpec("reports.write", Level.AUTO, "Save a new report in LUCIFER's own reports folder"),
+        ActionSpec("health.check", Level.AUTO, "Check that LUCIFER's own parts work", read_only=True),
+        ActionSpec("health.repair", Level.AUTO, "Restart or rebuild one of LUCIFER's own parts (deletes nothing)"),
+        ActionSpec("memory.merge", Level.CONDITIONAL, "Merge repeated memories into one (the old ones are kept, "
+                   "hidden, and can be brought back)", needs_check=True),
+        # Phase 4: projects. What leaves this PC is Level 3; the commands come from projects.json, never from the model.
+        ActionSpec("projects.list", Level.AUTO, "List the owner's projects", read_only=True),
+        ActionSpec("projects.read", Level.AUTO, "Read a project's git, GitHub, site and channel state (untrusted)",
+                   read_only=True, needs_check=True),
+        ActionSpec("projects.branch", Level.CONDITIONAL, "Start a lucifer/ branch in a project the owner opened for writing", needs_check=True),
+        ActionSpec("projects.commit", Level.CONDITIONAL, "Commit named files on a lucifer/ branch; stays on this PC", needs_check=True),
+        ActionSpec("projects.test", Level.CONDITIONAL, "Run the test command the owner set for a project", needs_check=True),
+        ActionSpec("projects.pull_request", Level.EXPLICIT, "Send a lucifer/ branch to GitHub and open a draft pull request",
+                   irreversible=True, needs_check=True),
+        ActionSpec("projects.deploy", Level.EXPLICIT, "Put a project live with the deploy command the owner set for it",
+                   irreversible=True, needs_check=True),
+        # Phase 4: watching, reports, schedules
+        ActionSpec("alerts.read", Level.AUTO, "Read what needs the owner's attention", read_only=True),
+        ActionSpec("reports.read", Level.AUTO, "Read a saved report or make today's briefing", read_only=True),
+        ActionSpec("schedule.read", Level.AUTO, "Read what is scheduled", read_only=True),
+        ActionSpec("schedule.add", Level.CONDITIONAL, "Schedule a briefing or a task for an agent", needs_check=True),
+        ActionSpec("schedule.remove", Level.CONDITIONAL, "Remove something from the schedule"),
+        # Phase 4: media. Results are always new files in LUCIFER's own media folder.
+        ActionSpec("media.read", Level.AUTO, "Look at a video or sound file inside an allowed folder", read_only=True, needs_check=True),
+        ActionSpec("media.make", Level.AUTO, "Cut, convert or transcribe into a new file in LUCIFER's own media folder", needs_check=True),
+        ActionSpec("media.control", Level.AUTO, "See what is playing, and play, pause or skip"),
+        ActionSpec("media.song", Level.AUTO, "Find a song on YouTube and play it in the owner's browser", needs_check=True),
+        # Phase 4: email
+        ActionSpec("mail.read", Level.AUTO, "Search and read the owner's Gmail (untrusted; nothing is marked as read)", read_only=True),
+        ActionSpec("mail.draft", Level.CONDITIONAL, "Leave an email in Gmail's Drafts"),
+        ActionSpec("mail.send", Level.EXPLICIT, "Send an email", irreversible=True),
         # Phase 2: vision
         ActionSpec("screen.look", Level.AUTO, "Take a screenshot and show it to the model (asks unless screen "
                    "awareness is on)", read_only=True, needs_check=True),
         ActionSpec("screen.activity", Level.AUTO, "Read which windows the owner had in front recently (only while screen "
                    "awareness is on)", read_only=True, needs_check=True),
+        # Phase 7: skills. What a running skill asks for comes back through this gate under its own name.
+        ActionSpec("skills.read", Level.AUTO, "Look at the skills", read_only=True),
+        ActionSpec("skills.run", Level.AUTO, "Run an installed skill in its sandbox (each thing it asks for is gated)", needs_check=True),
+        ActionSpec("skills.write", Level.AUTO, "Write a skill as a draft and test it in the sandbox (it does nothing until installed)"),
+        ActionSpec("skills.install", Level.EXPLICIT, "Install or update a skill", needs_check=True),
+        ActionSpec("skills.remove", Level.EXPLICIT, "Remove a skill", irreversible=True),
     ]
 }
 
@@ -117,12 +179,23 @@ class Context:
     owner_confirmed: bool = False
     conversation_id: str | None = None
     taint_sources: list[str] = field(default_factory=list)
+    # A task's agent works through the same gate, with less: only its role's tools, and it is named in the
+    # audit log and on the approval card.
+    agent: str | None = None
+    task_id: str | None = None
+    allowed_tools: frozenset[str] | None = None
+    approval_timeout_s: float | None = None      # a task may wait longer than a chat turn
+
+    @property
+    def label(self) -> str:
+        return f"{self.actor}/{self.agent}" if self.agent else self.actor
 
 
 class Policy:
-    def __init__(self, control: Control, grants: Grants):
+    def __init__(self, control: Control, grants: Grants, small_things: Callable[[], bool] = lambda: False):
         self.control = control
         self.grants = grants
+        self.small_things = small_things        # his switch: do Level 2 without asking when he asked for it himself
         self._checks: dict[str, Callable[[dict[str, Any]], Check]] = {}
 
     def register_check(self, action_id: str, fn: Callable[[dict[str, Any]], Check]) -> None:
@@ -151,7 +224,9 @@ class Policy:
                 return Verdict(Decision.DENY, spec.level, c.reason or "check failed", action_id, c.scope)
             if c.level is not None and c.level > level:
                 level = c.level
-            if ctx.tainted and c.tainted_level is not None and c.tainted_level > level:
+            # A spoken request alone raises nothing: opening a page he asks for is as harmless as when he types it.
+            only_spoken = bool(ctx.taint_sources) and set(ctx.taint_sources) == {VOICE_TAINT}
+            if ctx.tainted and not only_spoken and c.tainted_level is not None and c.tainted_level > level:
                 level = c.tainted_level
             scope = c.scope
 
@@ -164,6 +239,8 @@ class Policy:
             return Verdict(Decision.ALLOW, level, "Level 1: automatic", action_id, scope)
 
         if level == Level.CONDITIONAL:
+            if self._his_own(action_id, params, ctx) and self.small_things():
+                return Verdict(Decision.ALLOW, level, "You asked for it yourself", action_id, scope)
             if not ctx.tainted:
                 g = self.grants.find_active(action_id, scope or "*")
                 if g is not None:
@@ -174,3 +251,9 @@ class Policy:
             )
 
         return Verdict(Decision.ASK, level, "Level 3: needs explicit approval", action_id, scope)
+
+    @staticmethod
+    def _his_own(action_id: str, params: dict[str, Any], ctx: Context) -> bool:
+        """He asked in this very turn, at this PC, and nothing somebody else wrote was read since."""
+        return (not ctx.agent and not ctx.task_id and (bool(ctx.taint_sources) or not ctx.tainted)
+                and not from_outside(action_id, params, ctx.taint_sources))
