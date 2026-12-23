@@ -5,8 +5,9 @@ Designed and built by [Nilay Ranjan](https://github.com/nilayranjan-dev).
 
 ### [Download LUCIFER for Windows](https://github.com/nilayranjan-dev/lucifer/releases/latest/download/LUCIFER-Setup.exe)
 
-Free. Windows 10 or 11, 64-bit. You bring your own key for Claude, ChatGPT or
-Gemini. [How to install it](#install-it)
+Free. Windows 11, 64-bit; Windows 10 should work too, but I have not tried it
+yet. You bring your own key for Claude, ChatGPT or Gemini. For people aged 18 or
+older. [How to install it](#install-it)
 
 ![LUCIFER asking for approval before it deletes a folder](docs/images/approval.png)
 
@@ -16,7 +17,7 @@ team of agents and can be reached from my phone. An assistant with that much
 reach is only useful if you can trust it, so I built the safety layer first.
 That layer is what this repository contains.
 
-> **Status:** version 1.0. All eight phases are built and it runs on my PC.
+> **Status:** version 1.0.1. All eight phases are built and it runs on my PC.
 > The app is free to download; its full source is not public. The screenshots
 > show the real interface with demo data.
 
@@ -39,7 +40,16 @@ That layer is what this repository contains.
    | ChatGPT | [platform.openai.com](https://platform.openai.com/api-keys) | Paid as you go. A ChatGPT subscription does not include it |
    | Gemini | [aistudio.google.com](https://aistudio.google.com/apikey) | Has a free tier with limits. On it, Google may use what you send to improve its products |
 
+   I run LUCIFER with Claude. ChatGPT and Gemini are built to their official
+   documentation and pass my automated tests, but I have not used them with a
+   real key yet. If one of them gives you trouble, please
+   [open an issue](https://github.com/nilayranjan-dev/lucifer/issues).
+
 4. Tell it what to call you, and talk to it.
+
+An AI makes mistakes, also when it sounds sure. Read what an approval says before
+you press yes, and do not rely on LUCIFER for medical, legal or financial
+decisions.
 
 **Where your things are.** Your key is kept in Windows Credential Manager. Your
 chats, memory and settings are on your PC, in `%LOCALAPPDATA%\LUCIFER Data`.
