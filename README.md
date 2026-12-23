@@ -5,6 +5,13 @@ Designed and built by [Nilay Ranjan](https://github.com/nilayranjan-dev).
 
 ![LUCIFER asking for approval before it deletes a folder](docs/images/approval.png)
 
+### [Download LUCIFER for Windows](https://github.com/nilayranjan-dev/lucifer/releases/latest/download/LUCIFER-Setup.exe)
+
+Free. Windows 10 or 11, 64-bit. You bring your own key for Claude, ChatGPT or
+Gemini. [How to install it](#install-it)
+
+---
+
 LUCIFER lives on my PC. It listens for its name, answers in its own voice,
 opens apps, works with files, browses, reads email, runs tasks with a small
 team of agents and can be reached from my phone. An assistant with that much
@@ -12,8 +19,44 @@ reach is only useful if you can trust it, so I built the safety layer first.
 That layer is what this repository contains.
 
 > **Status:** version 1.0. All eight phases are built and it runs on my PC.
-> The full app is private. The screenshots show the real interface with
-> demo data.
+> The app is free to download; its full source is not public. The screenshots
+> show the real interface with demo data.
+
+## Install it
+
+1. Download [LUCIFER-Setup.exe](https://github.com/nilayranjan-dev/lucifer/releases/latest/download/LUCIFER-Setup.exe)
+   and open it. It installs for your Windows account only and needs no
+   administrator rights.
+2. Windows will probably say *"Windows protected your PC"*, because the file
+   has no paid code-signing certificate. Press **More info**, then **Run
+   anyway**. To check that the file is the one published here first, compare
+   its SHA-256 with the one on the
+   [release page](https://github.com/nilayranjan-dev/lucifer/releases/latest):
+   `Get-FileHash LUCIFER-Setup.exe`
+3. Choose the AI it should think with and paste your own key:
+
+   | AI | Where the key comes from | Cost |
+   |---|---|---|
+   | Claude | [platform.claude.com](https://platform.claude.com/settings/keys) | Paid as you go |
+   | ChatGPT | [platform.openai.com](https://platform.openai.com/api-keys) | Paid as you go. A ChatGPT subscription does not include it |
+   | Gemini | [aistudio.google.com](https://aistudio.google.com/apikey) | Has a free tier with limits. On it, Google may use what you send to improve its products |
+
+4. Tell it what to call you, and talk to it.
+
+**Where your things are.** Your key is kept in Windows Credential Manager. Your
+chats, memory and settings are on your PC, in `%LOCALAPPDATA%\LUCIFER Data`.
+What you ask, and what LUCIFER reads to answer you, goes to the AI you chose
+under your own account. Nothing is sent to me.
+
+**What the download does not have.** On my PC, LUCIFER also has a large local
+voice, speech recognition on the graphics card, Hindi, and a phone app. Those
+need a strong graphics card, many gigabytes or a server of their own, so the
+download uses Windows' own voice and speech recognition, in English, and has no
+phone app.
+
+**To remove it,** use Windows Settings > Apps. Tick *Delete the application
+data* to remove its memory and keys too. Its encrypted backups stay in the folder
+`LUCIFER backups` in your user folder until you delete them.
 
 ## The idea
 
@@ -77,8 +120,8 @@ python -m pytest
 ## The full app
 
 Python and FastAPI core, a Tauri + React + TypeScript desktop app, SQLite for
-memory and the audit log, a local voice and local speech recognition on the
-graphics card, and Claude models for the language part.
+memory and the audit log, a local voice and local speech recognition, and
+Claude, ChatGPT or Gemini for the language part.
 
 | Phase | What it added |
 |---|---|
@@ -93,5 +136,5 @@ graphics card, and Claude models for the language part.
 
 ## License
 
-© 2026 Nilay Ranjan. All rights reserved. The code is here to read and learn
-from; please ask before reusing it.
+© 2026 Nilay Ranjan. All rights reserved. The app is free to install and use.
+The code is here to read and learn from; please ask before reusing it.
