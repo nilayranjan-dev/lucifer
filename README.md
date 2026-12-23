@@ -3,14 +3,12 @@
 **A personal AI assistant for Windows that has to ask before it acts.**
 Designed and built by [Nilay Ranjan](https://github.com/nilayranjan-dev).
 
-![LUCIFER asking for approval before it deletes a folder](docs/images/approval.png)
-
 ### [Download LUCIFER for Windows](https://github.com/nilayranjan-dev/lucifer/releases/latest/download/LUCIFER-Setup.exe)
 
 Free. Windows 10 or 11, 64-bit. You bring your own key for Claude, ChatGPT or
 Gemini. [How to install it](#install-it)
 
----
+![LUCIFER asking for approval before it deletes a folder](docs/images/approval.png)
 
 LUCIFER lives on my PC. It listens for its name, answers in its own voice,
 opens apps, works with files, browses, reads email, runs tasks with a small
